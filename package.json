@@ -1,0 +1,75 @@
+{
+  "name": "@cloud-ru/cli-tools",
+  "version": "1.0.0",
+  "description": "Common repository for general-purpose CLI utilities",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "add-package": "ts-node scripts/npm-init",
+    "build:watch": "tsc -b ./packages/tsconfig.esm.json -w",
+    "build:packages:esm": "tsc -b ./packages/tsconfig.esm.json",
+    "build:packages:cjs": "tsc -b ./packages/tsconfig.cjs.json",
+    "build:packages": "pnpm run clean:dist && pnpm run build:packages:esm && pnpm run build:packages:cjs && pnpm install --frozen-lockfile --ignore-scripts",
+    "clean:dist": "rimraf --glob ./packages/*/dist",
+    "clean:modules": "rimraf --glob ./node_modules ./packages/*/node_modules",
+    "deps": "pnpm install",
+    "deps:reinstall": "pnpm run clean:dist && pnpm run clean:modules && pnpm install",
+    "publish:resolve-specs": "node scripts/prepublish-resolve.mjs",
+    "publish:check-specs": "node scripts/check-published-specs.mjs",
+    "prepack": "pnpm publish:resolve-specs && pnpm publish:check-specs",
+    "test:unit": "vitest run"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/cloud-ru-tech/cli-tools",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cloud-ru-tech/cli-tools.git"
+  },
+  "keywords": [
+    "cli",
+    "tools",
+    "utilities",
+    "generators"
+  ],
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@cloud-ru/eslint-config": "^3.3.0",
+    "@cloud-ru/ft-config-commit-message": "^1.1.3",
+    "@cloud-ru/ft-config-husky": "^2.0.1",
+    "@cloud-ru/ft-config-lint-staged": "^1.3.0",
+    "@cloud-ru/ft-config-vitest": "^1.3.7",
+    "@cloud-ru/ft-conventional-changelog": "^1.1.3",
+    "@cloud-ru/ft-solidarity": "^1.1.2",
+    "@types/inquirer": "^9.0.10",
+    "@types/node": "catalog:",
+    "@types/shelljs": "^0.10.0",
+    "eslint": "catalog:",
+    "husky": "catalog:",
+    "inquirer": "^8.2.7",
+    "lerna": "^9.0.7",
+    "lint-staged": "catalog:",
+    "picocolors": "catalog:",
+    "prettier": "catalog:",
+    "rimraf": "^6.1.3",
+    "shelljs": "^0.10.0",
+    "ts-node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "axios": "^1.20.0",
+      "brace-expansion@^5.0.0": "^5.0.11",
+      "ejs": "^3.1.10",
+      "esbuild": "^0.25.12",
+      "js-yaml@^4.0.0": "^4.3.2",
+      "lerna>pacote": "^21.5.1",
+      "nx>follow-redirects": "^1.16.2",
+      "nx>smol-toml": "^1.7.1",
+      "json5": "^2.2.3",
+      "tar": "^7.5.22",
+      "vite": "^8.2.4"
+    }
+  }
+}

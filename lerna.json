@@ -1,0 +1,20 @@
+{
+  "version": "independent",
+  "npmClient": "pnpm",
+  "packages": ["packages/*"],
+  "command": {
+    "publish": {
+      "ignoreChanges": ["ignored-file", "*.md"],
+      "message": "[ci skip] Version bump",
+      "registry": "https://registry.npmjs.org"
+    },
+    "version": {
+      "changelogPreset": "@cloud-ru/ft-conventional-changelog",
+      "ignoreChanges": ["**/*.md", "**/*.MD", "**/*.mdx", "**/*.MDX", "./scripts/**/*", "packages/*/__tests__/**/*.*"]
+    },
+    "create": {
+      "license": "Apache-2.0"
+    }
+  },
+  "$schema": "https://raw.githubusercontent.com/lerna/lerna/main/packages/lerna/schemas/lerna-schema.json"
+}
