@@ -1,0 +1,34 @@
+packages:
+  - 'packages/*'
+
+# Диапазоны для зависимостей, объявленных в двух и более пакетах. Consumer-facing
+# записи держим каретой (потребитель не должен получать дубликат уже стоящей у него
+# библиотеки), чисто-dev — точной версией: потребитель их не ставит, а пин полезнее
+# для детерминизма локальных сборок.
+catalog:
+  '@types/node': ^24.13.3
+  '@types/yargs': ^17.0.35
+  eslint: ^9.39.5
+  eslint-plugin-simple-import-sort: ^12.1.1
+  glob: ^13.0.6
+  husky: ^9.1.7
+  lint-staged: ^16.4.0
+  picocolors: ^1.1.1
+  prettier: ^3.9.6
+  ts-node: ^10.9.2
+  typescript: ^5.9.3
+  vitest: ^4.1.12
+  yargs: ^18.1.0
+
+linkWorkspacePackages: true
+saveWorkspaceProtocol: false
+
+# pnpm 10 по умолчанию блокирует postinstall зависимостей. Разрешаем только тем,
+# кому он действительно нужен: config-husky генерирует .husky/*, остальные три —
+# нативные бинарники (nx под lerna, esbuild под vitest, unrs-resolver под
+# eslint-import-resolver-typescript).
+onlyBuiltDependencies:
+  - '@cloud-ru/ft-config-husky'
+  - esbuild
+  - nx
+  - unrs-resolver
