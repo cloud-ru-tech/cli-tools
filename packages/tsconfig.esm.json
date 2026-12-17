@@ -2,7 +2,7 @@
   "files": [],
   "references": [
     {
-      "path": "./hello/tsconfig.esm.json"
+      "path": "./eds/tsconfig.esm.json"
     }
   ],
   "compilerOptions": {
