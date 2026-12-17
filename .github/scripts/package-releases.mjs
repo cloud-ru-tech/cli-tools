@@ -36,6 +36,7 @@ const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts }).trim();
 const git = (...args) => run('git', args);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const publishedCache = new Map();
 
 function isAncestorOfHead(sha) {
   try {
@@ -44,6 +45,27 @@ function isAncestorOfHead(sha) {
   } catch {
     return false;
   }
+}
+
+function isPublishedInNpm(name, version) {
+  const key = `${name}@${version}`;
+  if (!publishedCache.has(key)) {
+    publishedCache.set(
+      key,
+      (() => {
+        try {
+          const out = execFileSync('npm', ['view', `${name}@${version}`, 'version', '--json'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          });
+          return JSON.parse(out) === version;
+        } catch {
+          return false;
+        }
+      })(),
+    );
+  }
+  return publishedCache.get(key);
 }
 
 // name -> каталог пакета по текущему состоянию ветки.
@@ -135,6 +157,12 @@ async function main() {
     if (!isAncestorOfHead(t.sha)) {
       deferred += 1;
       console.info(`skip ${t.tag}: ${t.sha.slice(0, 9)} is not on the branch yet`);
+      continue;
+    }
+
+    if (!isPublishedInNpm(t.name, t.version)) {
+      deferred += 1;
+      console.info(`skip ${t.tag}: ${t.name}@${t.version} is not published to npm yet`);
       continue;
     }
 

@@ -32,7 +32,7 @@ export const packageJson = ({
   packageKeywords: string[];
 }) => {
   const config = {
-    name: `cli-${packageName}`,
+    name: `@cloud-ru/cli-${packageName}`,
     version: '0.1.0',
     description: `${packageDescription}`,
     keywords: packageKeywords,
