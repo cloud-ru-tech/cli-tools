@@ -29,6 +29,8 @@ const main = async (): Promise<void> => {
   });
 };
 
+export {};
+
 main().catch((error: unknown) => {
   console.error(`eds: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

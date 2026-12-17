@@ -1,6 +1,6 @@
 {
   "name": "@cloud-ru/cli-eds",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "npx wrapper for the eds CLI (cloud.ru developer tools): installs the official binary from GitHub Releases",
   "keywords": [
     "cli",
