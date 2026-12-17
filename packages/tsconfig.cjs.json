@@ -2,7 +2,7 @@
   "files": [],
   "references": [
     {
-      "path": "./hello/tsconfig.cjs.json"
+      "path": "./eds/tsconfig.cjs.json"
     }
   ],
   "compilerOptions": {
