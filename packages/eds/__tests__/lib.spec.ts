@@ -101,3 +101,10 @@ test('prunes old version directories while keeping the requested ones', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('pruning a missing cache directory is a no-op', () => {
+  const dir = join(tmpdir(), `eds-missing-cache-${process.pid}-${Date.now()}`);
+  expect(existsSync(dir)).toBe(false);
+
+  expect(() => pruneCacheVersions(['0.5.0'], dir)).not.toThrow();
+});
