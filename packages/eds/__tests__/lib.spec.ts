@@ -1,11 +1,16 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import {
   assetName,
+  binaryPath,
   isCheckFresh,
   isInstalledAsDependency,
   parseChecksums,
   platformKey,
+  pruneCacheVersions,
   releaseBaseUrl,
   sha256,
   versionFromReleaseUrl,
@@ -69,4 +74,30 @@ test('hashes bytes with sha256', () => {
 test('distinguishes a consumer install from the monorepo checkout', () => {
   expect(isInstalledAsDependency('/home/user/.npm/_npx/abc/node_modules/@cloud-ru/cli-eds/dist/cjs')).toBe(true);
   expect(isInstalledAsDependency('/work/cli-tools/packages/eds/dist/cjs')).toBe(false);
+});
+
+test('stores each binary under its own version directory', () => {
+  expect(binaryPath('0.5.0', 'darwin', 'arm64').endsWith(join('0.5.0', 'eds-darwin-arm64'))).toBe(true);
+  expect(() => binaryPath('../0.5.0', 'darwin', 'arm64')).toThrow(/invalid binary version/);
+  expect(() => binaryPath('..', 'darwin', 'arm64')).toThrow(/invalid binary version/);
+  expect(() => binaryPath('0.5.0/../../etc', 'darwin', 'arm64')).toThrow(/invalid binary version/);
+});
+
+test('prunes old version directories while keeping the requested ones', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eds-cache-'));
+  try {
+    for (const version of ['0.4.0', '0.5.0', '0.6.0']) {
+      mkdirSync(join(dir, version));
+    }
+    writeFileSync(join(dir, 'meta.json'), '{}');
+
+    pruneCacheVersions(['0.5.0', '0.6.0', null], dir);
+
+    expect(existsSync(join(dir, '0.4.0'))).toBe(false);
+    expect(existsSync(join(dir, '0.5.0'))).toBe(true);
+    expect(existsSync(join(dir, '0.6.0'))).toBe(true);
+    expect(existsSync(join(dir, 'meta.json'))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

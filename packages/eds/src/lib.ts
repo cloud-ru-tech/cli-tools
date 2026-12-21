@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
 export const REPO = 'cloud-ru/evolution-devservices-cli';
@@ -58,11 +67,44 @@ export function cacheDir(): string {
   return join(packageRoot(), '.cache');
 }
 
+// Versions come from release URLs, so they are used as directory names. Only
+// allow plain names: no separators, no `.`/`..`, nothing that could escape the
+// cache directory.
+export function isValidVersionDir(version: string): boolean {
+  return version !== '.' && version !== '..' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version);
+}
+
 // Deliberately outside of `dist/`: npm's `files` allowlist only includes
 // `dist/cjs`, `src`, `CHANGELOG.md` and `LICENSE`, so the downloaded binary is
 // never packed into the tarball.
-export function binaryPath(platform: string = process.platform, arch: string = process.arch): string {
-  return join(cacheDir(), assetName(platform, arch));
+//
+// The version is part of the path: the binary's version never depends on
+// meta.json, so a failed metadata write cannot make another version run.
+export function binaryPath(version: string, platform: string = process.platform, arch: string = process.arch): string {
+  if (!isValidVersionDir(version)) {
+    throw new Error(`invalid binary version ${version}`);
+  }
+  return join(cacheDir(), version, assetName(platform, arch));
+}
+
+// Keep only the listed versions in the cache; remove other version directories.
+// Best-effort: a binary in use may be locked on Windows, and a concurrent run
+// may still be writing into a directory we are removing. Both are safe to
+// retry on the next launch, so cleanup never fails the installer.
+export function pruneCacheVersions(keep: Array<string | null | undefined>, dir: string = cacheDir()): void {
+  const keepSet = new Set(
+    keep.filter((version): version is string => typeof version === 'string' && isValidVersionDir(version)),
+  );
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !isValidVersionDir(entry.name) || keepSet.has(entry.name)) {
+      continue;
+    }
+    try {
+      rmSync(join(dir, entry.name), { recursive: true, force: true });
+    } catch {
+      // A stale version directory is harmless; leave it for the next cleanup.
+    }
+  }
 }
 
 export function metaPath(): string {
@@ -119,7 +161,11 @@ export function readMeta(): CacheMeta | null {
 
 export function writeMeta(meta: CacheMeta): void {
   mkdirSync(cacheDir(), { recursive: true });
-  writeFileSync(metaPath(), `${JSON.stringify(meta, null, 2)}\n`);
+  // Same temp+rename approach as writeBinary: concurrent runs never read a
+  // partially written meta.json.
+  const temp = `${metaPath()}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(meta, null, 2)}\n`);
+  renameSync(temp, metaPath());
 }
 
 export function writeBinary(destination: string, bytes: Uint8Array): void {
