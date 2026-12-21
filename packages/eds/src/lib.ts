@@ -95,15 +95,16 @@ export function pruneCacheVersions(keep: Array<string | null | undefined>, dir: 
   const keepSet = new Set(
     keep.filter((version): version is string => typeof version === 'string' && isValidVersionDir(version)),
   );
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !isValidVersionDir(entry.name) || keepSet.has(entry.name)) {
-      continue;
-    }
-    try {
+  try {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !isValidVersionDir(entry.name) || keepSet.has(entry.name)) {
+        continue;
+      }
       rmSync(join(dir, entry.name), { recursive: true, force: true });
-    } catch {
-      // A stale version directory is harmless; leave it for the next cleanup.
     }
+  } catch {
+    // A missing or unreadable cache directory, or a binary in use (Windows),
+    // is harmless: leave it for the next cleanup instead of failing install.
   }
 }
 
