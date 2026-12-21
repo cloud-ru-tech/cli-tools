@@ -3,7 +3,9 @@ import {
   binaryPath,
   hasBinary,
   isCheckFresh,
+  isValidVersionDir,
   parseChecksums,
+  pruneCacheVersions,
   readMeta,
   releaseBaseUrl,
   sha256,
@@ -21,6 +23,10 @@ const BINARY_TIMEOUT_MS = 120_000;
 const INSTALL_HINT =
   'Reinstall with npm scripts enabled, or use the standalone installer: ' +
   'https://github.com/cloud-ru/evolution-devservices-cli#installation';
+
+// Only used when a release URL does not reveal the version. meta.json keeps
+// `version: null` in that case, so the next unpinned launch re-checks anyway.
+const UNKNOWN_VERSION = 'unknown';
 
 export type EnsureBinaryOptions = {
   checksumsTimeoutMs?: number;
@@ -80,41 +86,63 @@ async function download(url: string, timeoutMs: number): Promise<DownloadResult>
  * Makes sure a verified `eds` binary for the current platform is present in the
  * package cache and is not older than the TTL (or matches `EDS_VERSION`).
  *
- * When a binary is already installed, network or update failures are non-fatal:
- * a warning goes to stderr and the existing binary is used.
+ * Cached binaries live at `<cache>/<version>/<asset>`, so the running version
+ * never depends on meta.json: a stale or failed metadata write cannot make an
+ * explicit `EDS_VERSION` run a different binary.
+ *
+ * For unpinned runs, network or update failures are non-fatal when a binary of
+ * a known version is already installed: a warning goes to stderr and that
+ * binary is used. With `EDS_VERSION` an unsatisfied pin fails instead.
  */
 export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<string> {
   const asset = assetName();
-  const destination = binaryPath();
   const pinned = pinnedVersion();
-  const base = releaseBaseUrl(pinned);
-  const installed = hasBinary(destination);
   const meta = readMeta();
-  // Falling back to the installed binary is only valid when it satisfies an
-  // explicit pin; an unsatisfied pin must fail instead of running another version.
-  const canFallback = installed && (!pinned || meta?.version === pinned);
+  const metaVersion = meta?.version;
+  // meta.json is local state and may be corrupted; do not let a bogus version
+  // string turn into a path outside the cache.
+  const knownVersion = metaVersion && isValidVersionDir(metaVersion) ? metaVersion : null;
 
-  if (installed) {
-    const versionMatches = !pinned || meta?.version === pinned;
-    if (versionMatches && (updateCheckDisabled() || (meta && isCheckFresh(meta, Date.now(), UPDATE_CHECK_TTL_MS)))) {
+  // Fast path: the version is known locally. With EDS_VERSION the versioned
+  // path is authoritative — meta.json may be stale (e.g. its write failed
+  // after a successful binary install) and must not affect the result.
+  if (pinned) {
+    const destination = binaryPath(pinned);
+    if (hasBinary(destination)) {
       return destination;
     }
+  } else if (
+    knownVersion &&
+    (updateCheckDisabled() || (meta !== null && isCheckFresh(meta, Date.now(), UPDATE_CHECK_TTL_MS))) &&
+    hasBinary(binaryPath(knownVersion))
+  ) {
+    return binaryPath(knownVersion);
   }
 
+  // A fallback is only meaningful for unpinned runs, and only to a binary
+  // whose version we know from meta.json. With EDS_VERSION running any other
+  // version would violate the pin.
+  const fallback = !pinned && knownVersion ? binaryPath(knownVersion) : null;
+  const canFallback = fallback !== null && hasBinary(fallback);
+
+  const base = releaseBaseUrl(pinned);
   const checksumsUrl = `${base}/checksums.txt`;
   const checksumsTimeout =
-    options.checksumsTimeoutMs ?? (installed ? LAUNCH_CHECKSUMS_TIMEOUT_MS : INSTALL_CHECKSUMS_TIMEOUT_MS);
+    options.checksumsTimeoutMs ?? (canFallback ? LAUNCH_CHECKSUMS_TIMEOUT_MS : INSTALL_CHECKSUMS_TIMEOUT_MS);
 
   let checksums: string;
   let version: string | null;
   try {
     const downloaded = await download(checksumsUrl, checksumsTimeout);
     checksums = await downloaded.response.text();
-    version = pinned ?? downloaded.version ?? meta?.version ?? null;
+    version = pinned ?? downloaded.version ?? knownVersion ?? null;
+    if (version && !isValidVersionDir(version)) {
+      version = null;
+    }
   } catch (error) {
     if (canFallback) {
       console.error(`eds: could not check for updates (${errorMessage(error)}); using the installed binary`);
-      return destination;
+      return fallback;
     }
     throw new Error(`cannot fetch ${checksumsUrl}: ${errorMessage(error)}`);
   }
@@ -123,13 +151,32 @@ export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<s
   if (!expected) {
     if (canFallback) {
       console.error(`eds: ${asset} is not listed in the release checksums.txt; using the installed binary`);
-      return destination;
+      return fallback;
     }
     throw new Error(`${asset} is not listed in the release checksums.txt`);
   }
 
-  if (installed && sha256File(destination) === expected) {
-    writeMeta({ version, checkedAt: new Date().toISOString() });
+  const destination = binaryPath(version ?? UNKNOWN_VERSION);
+  const existingMatches = (): boolean => {
+    try {
+      return hasBinary(destination) && sha256File(destination) === expected;
+    } catch {
+      return false;
+    }
+  };
+  const saveMeta = (): void => {
+    try {
+      writeMeta({ version, checkedAt: new Date().toISOString() });
+    } catch (error) {
+      // meta.json is now only a hint for the unpinned fast path. A failed
+      // write just means the next unpinned launch re-checks for updates.
+      console.error(`eds: could not update cache metadata (${errorMessage(error)})`);
+    }
+  };
+
+  if (existingMatches()) {
+    saveMeta();
+    pruneCacheVersions([version, knownVersion]);
     return destination;
   }
 
@@ -140,7 +187,7 @@ export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<s
   } catch (error) {
     if (canFallback) {
       console.error(`eds: update failed (${errorMessage(error)}); using the installed binary`);
-      return destination;
+      return fallback;
     }
     throw new Error(`cannot download ${base}/${asset}: ${errorMessage(error)}`);
   }
@@ -150,7 +197,7 @@ export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<s
     const message = `checksum mismatch for ${asset}: expected ${expected}, got ${actual}`;
     if (canFallback) {
       console.error(`eds: update failed (${message}); using the installed binary`);
-      return destination;
+      return fallback;
     }
     throw new Error(message);
   }
@@ -162,18 +209,19 @@ export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<s
     // fails; the update will be retried on the next launch.
     if (canFallback) {
       console.error(`eds: update failed (${errorMessage(error)}); using the installed binary`);
-      return destination;
+      return fallback;
     }
     throw new Error(`cannot write ${destination}: ${errorMessage(error)}`);
   }
 
-  writeMeta({ version, checkedAt: new Date().toISOString() });
+  saveMeta();
+  pruneCacheVersions([version, knownVersion]);
 
-  if (installed) {
-    const suffix = meta?.version && meta.version !== version ? ` (v${meta.version} → v${version ?? 'unknown'})` : '';
+  if (canFallback) {
+    const suffix = knownVersion && knownVersion !== version ? ` (v${knownVersion} → v${version ?? 'unknown'})` : '';
     console.error(`eds: updated ${asset}${suffix}`);
   } else {
-    console.info(`eds: installed ${asset}${version ? ` (v${version})` : ''}`);
+    console.error(`eds: installed ${asset}${version ? ` (v${version})` : ''}`);
   }
 
   return destination;
