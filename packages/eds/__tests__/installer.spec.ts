@@ -123,3 +123,39 @@ test('unpinned runs use a fresh meta version without network', async () => {
   await expect(ensureBinary()).resolves.toBe(previousPath);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test('ignoreCacheTtl re-checks the release even when meta is fresh', async () => {
+  mocks.readMeta.mockReturnValue({ version: '0.4.0', checkedAt: '2026-12-21T00:00:00Z' });
+  mocks.hasBinary.mockReturnValue(true);
+  const fetchMock = vi.fn(async () => new Response('abc  eds-darwin-arm64', { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(ensureBinary({ ignoreCacheTtl: true })).resolves.toBe(previousPath);
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(mocks.writeBinary).not.toHaveBeenCalled();
+});
+
+test('ignoreCacheTtl falls back to the installed binary when offline', async () => {
+  mocks.readMeta.mockReturnValue({ version: '0.4.0', checkedAt: '2026-12-21T00:00:00Z' });
+  mocks.hasBinary.mockReturnValue(true);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new Error('offline');
+    }),
+  );
+
+  await expect(ensureBinary({ ignoreCacheTtl: true })).resolves.toBe(previousPath);
+});
+
+test('EDS_NO_UPDATE_CHECK keeps the cached binary even with ignoreCacheTtl', async () => {
+  process.env.EDS_NO_UPDATE_CHECK = '1';
+  mocks.readMeta.mockReturnValue({ version: '0.4.0', checkedAt: '2020-01-01T00:00:00Z' });
+  mocks.hasBinary.mockReturnValue(true);
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(ensureBinary({ ignoreCacheTtl: true })).resolves.toBe(previousPath);
+  expect(fetchMock).not.toHaveBeenCalled();
+});

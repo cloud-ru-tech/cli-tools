@@ -1,9 +1,17 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 
+import { runInstallCommand } from './install-command';
 import { ensureBinary, INSTALL_HINT } from './installer';
 
 const main = async (): Promise<void> => {
+  const args = process.argv.slice(2);
+
+  if (args[0] === 'install') {
+    process.exitCode = await runInstallCommand(args.slice(1));
+    return;
+  }
+
   let binary: string;
   try {
     binary = await ensureBinary();
@@ -13,7 +21,7 @@ const main = async (): Promise<void> => {
     process.exit(1);
   }
 
-  const child = spawn(binary, process.argv.slice(2), { stdio: 'inherit' });
+  const child = spawn(binary, args, { stdio: 'inherit' });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => child.kill(signal));

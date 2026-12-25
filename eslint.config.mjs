@@ -10,7 +10,12 @@ export default [
   {
     // CLI-пакеты пишут в консоль по своей природе,
     // cli-eds — ещё и в installer/install (прогресс и предупреждения).
-    files: ['packages/*/src/cli.ts', 'packages/eds/src/install.ts', 'packages/eds/src/installer.ts'],
+    files: [
+      'packages/*/src/cli.ts',
+      'packages/eds/src/install.ts',
+      'packages/eds/src/installer.ts',
+      'packages/eds/src/install-command.ts',
+    ],
     rules: { 'no-console': 'off' },
   },
   {
