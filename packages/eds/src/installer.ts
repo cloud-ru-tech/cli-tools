@@ -30,6 +30,9 @@ const UNKNOWN_VERSION = 'unknown';
 
 export type EnsureBinaryOptions = {
   checksumsTimeoutMs?: number;
+  // Explicit installs should check the latest release instead of trusting the
+  // 24h freshness window of the launch-time check.
+  ignoreCacheTtl?: boolean;
 };
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -113,7 +116,8 @@ export async function ensureBinary(options: EnsureBinaryOptions = {}): Promise<s
     }
   } else if (
     knownVersion &&
-    (updateCheckDisabled() || (meta !== null && isCheckFresh(meta, Date.now(), UPDATE_CHECK_TTL_MS))) &&
+    (updateCheckDisabled() ||
+      (!options.ignoreCacheTtl && meta !== null && isCheckFresh(meta, Date.now(), UPDATE_CHECK_TTL_MS))) &&
     hasBinary(binaryPath(knownVersion))
   ) {
     return binaryPath(knownVersion);

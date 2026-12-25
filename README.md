@@ -10,7 +10,7 @@ Common repository for general-purpose CLI utilities, published to npm and run vi
 
 ## Existing packages:
 
-- [@cloud-ru/cli-eds](packages/eds/README.md) — npx-обёртка для [`eds`](https://github.com/cloud-ru/evolution-devservices-cli)
+- [@cloud-ru/cli-eds](packages/eds/README.md) — npx-обёртка для [`eds`](https://github.com/cloud-ru/evolution-devservices-cli); установка в PATH: `npx -y @cloud-ru/cli-eds install`
 
 ## Development
 
